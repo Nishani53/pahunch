@@ -1,0 +1,75 @@
+name: Build map
+
+# Builds all of Nepal in one run (about an hour), saves the results on the "data"
+# branch and publishes the site. Runs by itself every 3 months to pick up new roads
+# and hospitals from OpenStreetMap. Run it by hand any time from the Actions tab.
+on:
+  schedule:
+    - cron: "17 2 1 1,4,7,10 *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-map
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    environment:
+      name: github-pages
+    env:
+      REPO_URL: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get saved data
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git clone --quiet --depth 1 --branch data "$REPO_URL" out
+          else
+            mkdir out && git -C out init -q -b data
+          fi
+          mkdir -p out/data
+
+      - name: Install tools
+        if: github.event_name != 'push'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+          pip install -q -r pipeline/requirements.txt
+
+      - name: Build drive times for Nepal
+        if: github.event_name != 'push'
+        run: python pipeline/build.py out/data --work "$RUNNER_TEMP/work"
+
+      - name: Save data
+        if: github.event_name != 'push'
+        run: |
+          cd out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # keep the data branch to a single commit so the repo stays small
+          git checkout -q --orphan fresh
+          git add -A
+          git commit -q -m "Data as of $(date -u +%F)" || exit 0
+          git push -q -f "$REPO_URL" fresh:data
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r site/. _site/
+          cp -r out/data _site/data
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - uses: actions/deploy-pages@v4
