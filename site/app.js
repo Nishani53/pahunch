@@ -30,7 +30,7 @@ const fmtKm2 = k => k >= 1000 ? `${Math.round(k / 100) / 10}k km²` : `${Math.ro
 
 // ------------------------------------------------------------------ state
 const S = {
-  t: 30, types: new Set(Object.keys(TYPES).filter(k => !OFF_BY_DEFAULT.has(k))), erOnly: false,
+  t: 60, types: new Set(Object.keys(TYPES).filter(k => !OFF_BY_DEFAULT.has(k))), erOnly: false,
   closed: new Set(), sel: -1, place: null, version: 0,
   view: {longitude: 84.1, latitude: 28.3, zoom: 6.1, pitch: 0, bearing: 0},
 };
@@ -139,10 +139,11 @@ function cellColor(L, i) {
 
 // ------------------------------------------------------------------ map
 const map = $("map");
-const TILE = "https://basemaps.cartocdn.com/{style}/{z}/{x}/{y}@2x.png";
+// Esri light grey canvas: free to use with attribution, no API key
+const TILE = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/{style}/MapServer/tile/{z}/{y}/{x}";
 function tiles(id, style) {
   return new deck.TileLayer({
-    id, data: TILE.replace("{style}", style), minZoom: 0, maxZoom: 18, tileSize: 256,
+    id, data: TILE.replace("{style}", style), minZoom: 0, maxZoom: 16, tileSize: 256,
     renderSubLayers: p => {
       const [[w, s], [e, n]] = p.tile.boundingBox;
       return new deck.BitmapLayer(p, {data: null, image: p.data, bounds: [w, s, e, n]});
@@ -174,11 +175,15 @@ function render() {
   const hosp = new deck.ScatterplotLayer({
     id: "hosp", data: H, visible: zoomOK, pickable: true, stroked: true,
     getPosition: d => [d.lon, d.lat],
-    getRadius: (d, {index}) => index === S.sel ? 9 : 5, radiusUnits: "pixels",
+    getRadius: (d, {index}) => index === S.sel ? 2500 : 900, radiusUnits: "meters", radiusMinPixels: 2, radiusMaxPixels: 8,
     getFillColor: (d, {index}) => index === S.sel ? [112, 72, 232] : S.closed.has(d.id) ? [255, 255, 255] : active[index] ? [21, 32, 43] : [170, 178, 189],
     getLineColor: d => S.closed.has(d.id) ? [201, 42, 42] : [255, 255, 255],
     getLineWidth: d => S.closed.has(d.id) ? 2.5 : 1.5, lineWidthUnits: "pixels",
     updateTriggers: {getFillColor: [S.version, S.sel], getRadius: S.sel, getLineColor: S.version, getLineWidth: S.version},
+  });
+  const selDot = new deck.ScatterplotLayer({
+    id: "sel", data: S.sel >= 0 ? [H[S.sel]] : [], getPosition: d => [d.lon, d.lat], getRadius: 9, radiusUnits: "pixels",
+    getFillColor: [112, 72, 232], stroked: true, getLineColor: [255, 255, 255], getLineWidth: 2, lineWidthUnits: "pixels",
   });
   const pin = new deck.ScatterplotLayer({
     id: "pin", data: S.place ? [S.place] : [], getPosition: d => [d.lon, d.lat], getRadius: 8, radiusUnits: "pixels",
@@ -186,7 +191,7 @@ function render() {
   });
   const districts = new deck.GeoJsonLayer({id: "districts", data: DISTRICTS || [], stroked: true, filled: false,
     getLineColor: [60, 70, 80, 110], lineWidthUnits: "pixels", getLineWidth: 1});
-  deckgl.setProps({layers: [tiles("base", "light_nolabels"), ...hexes, districts, tiles("labels", "light_only_labels"), hosp, pin]});
+  deckgl.setProps({layers: [tiles("base", "World_Light_Gray_Base"), ...hexes, districts, tiles("labels", "World_Light_Gray_Reference"), hosp, selDot, pin]});
 }
 
 function lookup(lat, lon) {
