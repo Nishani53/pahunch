@@ -9,16 +9,16 @@ const OFF_BY_DEFAULT = new Set();
 const CELL_KM2 = {5: 252.9, 6: 36.13, 7: 5.161};
 // "none" is red; counts use one blue ramp, light to dark
 const BINS = [
-  {lo: 0, hi: 0, label: "None", hex: "#c92a2a"},
-  {lo: 1, hi: 1, label: "1", hex: "#b6d5f8"},
-  {lo: 2, hi: 3, label: "2–3", hex: "#84b9f3"},
-  {lo: 4, hi: 7, label: "4–7", hex: "#519ced"},
-  {lo: 8, hi: 15, label: "8–15", hex: "#257de0"},
-  {lo: 16, hi: 31, label: "16–31", hex: "#1b64be"},
-  {lo: 32, hi: 1e9, label: "32+", hex: "#0e3d7e"},
+  {lo: 0, hi: 0, label: "None", hex: "#f08a4b"},
+  {lo: 1, hi: 1, label: "1", hex: "#dcefc6"},
+  {lo: 2, hi: 3, label: "2–3", hex: "#b2db93"},
+  {lo: 4, hi: 7, label: "4–7", hex: "#7fbf6c"},
+  {lo: 8, hi: 15, label: "8–15", hex: "#4c9a52"},
+  {lo: 16, hi: 31, label: "16–31", hex: "#2f7442"},
+  {lo: 32, hi: 1e9, label: "32+", hex: "#1b4d2f"},
 ];
-const LOST = {label: "Lost coverage", hex: "#e67700"};
-const AREA = {label: "This hospital's area", hex: "#7048e8"};
+const LOST = {label: "Lost coverage", hex: "#b8322a"};
+const AREA = {label: "This hospital's area", hex: "#2f6fb3"};
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 BINS.forEach(b => b.rgb = rgb(b.hex));
 const LOST_RGB = rgb(LOST.hex), AREA_RGB = rgb(AREA.hex);
@@ -129,21 +129,26 @@ const T_INDEX = () => STOPS.indexOf(S.t);
 function cellColor(L, i) {
   if (S.sel >= 0) {
     for (let k = L.off[i]; k < L.off[i + 1]; k++) {
-      if (L.h[k] === S.sel) return L.m[k] <= S.t ? [...AREA_RGB, 170] : [0, 0, 0, 0];
+      if (L.h[k] === S.sel) return L.m[k] <= S.t ? AREA.hex : null;
     }
-    return [0, 0, 0, 0];
+    return null;
   }
-  if (S.closed.size && L.counts[i] === 0 && L.base[i] > 0) return [...LOST_RGB, 200];
-  return [...binFor(L.counts[i]).rgb, 150];
+  if (S.closed.size && L.counts[i] === 0 && L.base[i] > 0) return LOST.hex;
+  return binFor(L.counts[i]).hex;
 }
 
 // ------------------------------------------------------------------ map
 const map = $("map");
-// Esri light grey canvas: free to use with attribution, no API key
-const TILE = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/{style}/MapServer/tile/{z}/{y}/{x}";
-function tiles(id, style) {
+// Same basemaps as Chautari Atlas: OpenStreetMap, or Esri World Imagery for satellite
+const BASEMAPS = {
+  map: {url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", max: 19, credit: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'},
+  sat: {url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", max: 18, credit: "Imagery © Esri, Maxar, Earthstar Geographics"},
+  plain: null,
+};
+let basemap = "map";
+function tiles(id, b) {
   return new deck.TileLayer({
-    id, data: TILE.replace("{style}", style), minZoom: 0, maxZoom: 16, tileSize: 256,
+    id: id + "-" + basemap, data: b.url, minZoom: 0, maxZoom: b.max, tileSize: 256,
     renderSubLayers: p => {
       const [[w, s], [e, n]] = p.tile.boundingBox;
       return new deck.BitmapLayer(p, {data: null, image: p.data, bounds: [w, s, e, n]});
@@ -165,33 +170,76 @@ function scheduleView() {
   viewTimer = setTimeout(() => { ensureLoaded(); render(); writeHash(); }, 150);
 }
 
+// ---- smooth surface: hexagons painted onto a canvas, softened, then laid on the map as one image
+const mercY = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+const SURF = {crisp: document.createElement("canvas"), soft: document.createElement("canvas"), key: "", img: null, bounds: null};
+function surfaceFrame() {
+  const [w, s, e, n] = META.bbox.map((v, i) => v + (i < 2 ? -0.15 : 0.15));
+  const W = 1800, Hh = Math.round(W * (mercY(n) - mercY(s)) / ((e - w) * Math.PI / 180));
+  return {w, s, e, n, W, Hh, x: lon => (lon - w) / (e - w) * W, y: lat => (mercY(n) - mercY(lat)) / (mercY(n) - mercY(s)) * Hh};
+}
+function cellPaths(L, F) {   // pixel outlines of every cell, worked out once per layer
+  if (L.px) return L.px;
+  L.px = L.cells.map(c => h3.cellToBoundary(c).map(([la, lo]) => [F.x(lo), F.y(la)]));
+  return L.px;
+}
+function drawSurface() {
+  const Ls = shownLayers();
+  if (!META || !Ls.length) return null;
+  const key = Ls.map(L => L.key).join() + "|" + S.version + "|" + S.t + "|" + S.sel;
+  if (key === SURF.key) return SURF;
+  const F = surfaceFrame();
+  SURF.crisp.width = F.W; SURF.crisp.height = F.Hh;
+  const ctx = SURF.crisp.getContext("2d");
+  for (const L of Ls) {
+    const px = cellPaths(L, F), groups = new Map();
+    for (let i = 0; i < L.cells.length; i++) {
+      const col = cellColor(L, i); if (!col) continue;
+      if (!groups.has(col)) groups.set(col, new Path2D());
+      const p = groups.get(col), b = px[i];
+      p.moveTo(b[0][0], b[0][1]); for (let k = 1; k < b.length; k++) p.lineTo(b[k][0], b[k][1]); p.closePath();
+    }
+    for (const [col, p] of groups) { ctx.globalAlpha = col === BINS[0].hex ? 0.55 : 1; ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.fill(p); ctx.stroke(p); }
+    ctx.globalAlpha = 1;
+  }
+  SURF.soft = document.createElement("canvas"); SURF.soft.width = F.W; SURF.soft.height = F.Hh;  // new image so the map re-reads it
+  const sctx = SURF.soft.getContext("2d");
+  if ("filter" in sctx) sctx.filter = `blur(${L0res() === 7 ? 1.6 : 3}px)`;
+  sctx.drawImage(SURF.crisp, 0, 0);
+  SURF.key = key; SURF.img = SURF.soft; SURF.bounds = [F.w, F.s, F.e, F.n]; SURF.v = (SURF.v || 0) + 1;
+  return SURF;
+}
+const L0res = () => (shownLayers()[0] || {}).res;
+
 function render() {
-  const hexes = shownLayers().map(L => new deck.H3HexagonLayer({
-    id: "hex-" + L.key, data: L.cells, getHexagon: d => d, getFillColor: (d, {index}) => cellColor(L, index),
-    stroked: false, filled: true, extruded: false, pickable: true, highPrecision: "auto",
-    updateTriggers: {getFillColor: [S.version, S.t, S.sel]},
-  }));
-  const zoomOK = true;
+  const sf = drawSurface();
+  const surface = sf ? new deck.BitmapLayer({
+    id: "surface", image: sf.img, bounds: sf.bounds, opacity: basemap === "sat" ? 0.7 : 0.78, pickable: true,
+        textureParameters: {minFilter: "linear", magFilter: "linear"},
+  }) : null;
+  const z = S.view.zoom;
   const hosp = new deck.ScatterplotLayer({
-    id: "hosp", data: H, visible: zoomOK, pickable: true, stroked: true,
+    id: "hosp", data: H, pickable: true, stroked: true,
     getPosition: d => [d.lon, d.lat],
-    getRadius: (d, {index}) => index === S.sel ? 2500 : 900, radiusUnits: "meters", radiusMinPixels: 2, radiusMaxPixels: 8,
-    getFillColor: (d, {index}) => index === S.sel ? [112, 72, 232] : S.closed.has(d.id) ? [255, 255, 255] : active[index] ? [21, 32, 43] : [170, 178, 189],
-    getLineColor: d => S.closed.has(d.id) ? [201, 42, 42] : [255, 255, 255],
-    getLineWidth: d => S.closed.has(d.id) ? 2.5 : 1.5, lineWidthUnits: "pixels",
-    updateTriggers: {getFillColor: [S.version, S.sel], getRadius: S.sel, getLineColor: S.version, getLineWidth: S.version},
+    getRadius: z < 7 ? 2 : z < 9 ? 3 : 4.5, radiusUnits: "pixels",
+    getFillColor: (d, {index}) => S.closed.has(d.id) ? [184, 50, 42] : active[index] ? [255, 255, 255] : [200, 200, 200],
+    getLineColor: [27, 77, 47, 230], getLineWidth: z < 7 ? 1 : 1.5, lineWidthUnits: "pixels",
+    updateTriggers: {getFillColor: S.version},
   });
   const selDot = new deck.ScatterplotLayer({
-    id: "sel", data: S.sel >= 0 ? [H[S.sel]] : [], getPosition: d => [d.lon, d.lat], getRadius: 9, radiusUnits: "pixels",
-    getFillColor: [112, 72, 232], stroked: true, getLineColor: [255, 255, 255], getLineWidth: 2, lineWidthUnits: "pixels",
+    id: "sel", data: S.sel >= 0 ? [H[S.sel]] : [], getPosition: d => [d.lon, d.lat], getRadius: 8, radiusUnits: "pixels",
+    getFillColor: [47, 111, 179], stroked: true, getLineColor: [255, 255, 255], getLineWidth: 2.5, lineWidthUnits: "pixels",
   });
   const pin = new deck.ScatterplotLayer({
-    id: "pin", data: S.place ? [S.place] : [], getPosition: d => [d.lon, d.lat], getRadius: 8, radiusUnits: "pixels",
-    getFillColor: [255, 176, 0], stroked: true, getLineColor: [21, 32, 43], getLineWidth: 2, lineWidthUnits: "pixels",
+    id: "pin", data: S.place ? [S.place] : [], getPosition: d => [d.lon, d.lat], getRadius: 7, radiusUnits: "pixels",
+    getFillColor: [242, 107, 29], stroked: true, getLineColor: [255, 255, 255], getLineWidth: 3, lineWidthUnits: "pixels",
   });
-  const districts = new deck.GeoJsonLayer({id: "districts", data: DISTRICTS || [], stroked: true, filled: false,
-    getLineColor: [60, 70, 80, 110], lineWidthUnits: "pixels", getLineWidth: 1});
-  deckgl.setProps({layers: [tiles("base", "World_Light_Gray_Base"), ...hexes, districts, tiles("labels", "World_Light_Gray_Reference"), hosp, selDot, pin]});
+  const districts = new deck.GeoJsonLayer({id: "districts", data: DISTRICTS || [], stroked: true, filled: basemap === "plain",
+    getFillColor: [243, 240, 232], getLineColor: basemap === "sat" ? [255, 255, 255, 120] : [60, 60, 50, 90],
+    lineWidthUnits: "pixels", getLineWidth: 0.8, updateTriggers: {getFillColor: basemap, getLineColor: basemap}});
+  const base = BASEMAPS[basemap] ? [tiles("base", BASEMAPS[basemap])] : [];
+  $("credit").innerHTML = BASEMAPS[basemap] ? BASEMAPS[basemap].credit : "District outlines";
+  deckgl.setProps({layers: [...base, districts, surface, hosp, selDot, pin].filter(Boolean)});
 }
 
 function lookup(lat, lon) {
@@ -202,15 +250,19 @@ function lookup(lat, lon) {
   return null;
 }
 
-function tooltip({layer, index, object}) {
+function tooltip(info) {
+  const {layer, index, object} = info;
+  if (layer && layer.id === "surface") return surfaceTip(info);
   if (!layer || index < 0) return null;
   if (layer.id === "hosp") return {text: `${object.name}${object.name_ne ? "\n" + object.name_ne : ""}\n${TYPES[object.type] || ""}, ${object.district}`};
-  if (layer.id.startsWith("hex-")) {
-    const L = layers.get(layer.id.slice(4)); if (!L) return null;
-    if (S.sel >= 0) return {text: `${H[S.sel].name}`};
-    return {text: `${L.counts[index]} hospital${L.counts[index] === 1 ? "" : "s"} within ${fmtT(S.t)}`};
-  }
   return null;
+}
+function surfaceTip({layer, coordinate}) {
+  if (!layer || layer.id !== "surface" || !coordinate) return null;
+  const hit = lookup(coordinate[1], coordinate[0]); if (!hit) return null;
+  const c = hit.L.counts[hit.i];
+  if (S.sel >= 0) return null;
+  return {text: `${c ? c : "No"} hospital${c === 1 ? "" : "s"} within ${fmtT(S.t)}`};
 }
 
 function onMapClick(info) {
@@ -315,7 +367,19 @@ function renderProgress() {
     : `<strong>The map is being built.</strong> Check back in about an hour.`;
 }
 
+function renderTiles() {
+  const L = layers.get(`NP-${wantKind()}`), box = $("tiles");
+  if (!L) { box.innerHTML = ""; return; }
+  let ok = 0, none = 0;
+  for (let i = 0; i < L.counts.length; i++) L.counts[i] > 0 ? ok++ : none++;
+  const pct = Math.round(100 * ok / (ok + none || 1)), n = H.reduce((a, h, i) => a + active[i], 0);
+  box.innerHTML = `<div class="tile good"><i></i><b>${pct}%</b><span>of Nepal within ${fmtT(S.t)}</span></div>
+    <div class="tile gap"><i></i><b>${100 - pct}%</b><span>with no hospital in reach</span></div>
+    <div class="tile"><i></i><b>${n.toLocaleString()}</b><span>hospitals counted</span></div>`;
+}
+
 function renderDistricts() {
+  renderTiles();
   const L = layers.get(`NP-${wantKind()}`), box = $("districts");
   if (!L || !META) { box.innerHTML = ""; return; }
   const n = META.districts.length, tot = new Float64Array(n), ok = new Float64Array(n);
@@ -388,6 +452,18 @@ function readHash() {
 }
 
 $("t").oninput = e => setT(+e.target.value);
+document.querySelectorAll("[data-base]").forEach(b => b.onclick = () => {
+  basemap = b.dataset.base;
+  document.querySelectorAll("[data-base]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+});
+$("zin").onclick = () => zoomBy(1);
+$("zout").onclick = () => zoomBy(-1);
+function zoomBy(d) {
+  S.view = {...S.view, zoom: Math.max(4, Math.min(16, S.view.zoom + d))};
+  deckgl.setProps({initialViewState: {...S.view, transitionDuration: 300}});
+  scheduleView();
+}
 $("drawer").onclick = () => {
   const p = $("panel"); p.classList.toggle("closed");
   $("drawer").setAttribute("aria-expanded", String(!p.classList.contains("closed")));

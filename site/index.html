@@ -5,24 +5,75 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pahunch · पहुँच: how far is the nearest hospital in Nepal?</title>
 <meta name="description" content="An open map of travel times to every hospital in Nepal. Pick a time, see each hospital's service area, where they overlap, and where no hospital is in reach.">
+<meta property="og:title" content="Pahunch · पहुँच">
+<meta property="og:description" content="How many hospitals can you reach in time, by road and on foot? An open map for all of Nepal.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="map" aria-label="Map of hospital drive times"></div>
+<div id="map" aria-label="Map of hospital travel times"></div>
+
+<div class="mapctl">
+  <div class="seg" role="group" aria-label="Basemap">
+    <button data-base="map" aria-pressed="true">Map</button>
+    <button data-base="sat" aria-pressed="false">Satellite</button>
+    <button data-base="plain" aria-pressed="false">Plain</button>
+  </div>
+</div>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+<div class="credit"><span id="credit"></span></div>
 
 <aside id="panel">
   <button id="drawer" class="drawer" aria-expanded="true" aria-controls="panel-body"><span></span>Pahunch · पहुँच</button>
+  <header class="head">
+    <svg class="scene" viewBox="0 0 380 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ff8a2a"/><stop offset=".55" stop-color="#ffb347"/><stop offset="1" stop-color="#ffd98a"/>
+        </linearGradient>
+        <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff4cf"/><stop offset="1" stop-color="#fff4cf" stop-opacity="0"/></radialGradient>
+        <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9e2d4"/></linearGradient>
+      </defs>
+      <rect width="380" height="190" fill="url(#sky)"/>
+      <circle cx="300" cy="70" r="66" fill="url(#sun)"/>
+      <circle cx="300" cy="70" r="20" fill="#fff1c4"/>
+      <path d="M0 80 L40 50 L62 64 L96 32 L124 58 L156 40 L188 66 L220 44 L252 70 L288 46 L322 62 L352 50 L380 60 V112 H0Z" fill="#f7e6d6" opacity=".9"/>
+      <path d="M96 32 L106 42 L100 42 L110 50 L96 44 L86 48Z M220 44 L230 54 L224 54 L234 62 L220 56 L210 60Z" fill="#fff"/>
+      <path d="M0 120 C50 98 90 106 130 94 C170 82 210 102 250 92 C300 80 340 98 380 88 V190 H0Z" fill="#c7643a" opacity=".55"/>
+      <path d="M0 142 C60 120 110 134 170 118 C230 102 290 124 380 110 V190 H0Z" fill="#2f6b3f"/>
+      <path d="M0 164 C80 148 150 162 220 150 C280 140 330 152 380 144 V190 H0Z" fill="#1e4a33"/>
+      <!-- a winding road up to a small hill hospital -->
+      <path d="M40 190 C80 170 150 176 180 160 C210 146 250 150 262 136" fill="none" stroke="#e8d9bf" stroke-width="7" stroke-linecap="round"/>
+      <path d="M40 190 C80 170 150 176 180 160 C210 146 250 150 262 136" fill="none" stroke="#fff" stroke-width="1.2" stroke-dasharray="5 6" opacity=".8"/>
+      <g transform="translate(250 96)">
+        <ellipse cx="34" cy="44" rx="46" ry="5" fill="#0f2c1e" opacity=".35"/>
+        <rect x="0" y="14" width="68" height="30" rx="2" fill="url(#wall)"/>
+        <path d="M-5 16 L34 0 L73 16Z" fill="#b8322a"/>
+        <rect x="27" y="26" width="14" height="18" rx="1.5" fill="#2f6b3f"/>
+        <rect x="7" y="21" width="12" height="9" rx="1" fill="#9cc9e8"/>
+        <rect x="49" y="21" width="12" height="9" rx="1" fill="#9cc9e8"/>
+        <g transform="translate(34 -12)"><circle r="9" fill="#fff"/><path d="M-2 -6 H2 V-2 H6 V2 H2 V6 H-2 V2 H-6 V-2 H-2Z" fill="#2f7442"/></g>
+      </g>
+      <g fill="#1e4a33"><path d="M28 150 l7 -22 l7 22z"/><path d="M48 154 l6 -18 l6 18z"/><path d="M340 140 l7 -22 l7 22z"/></g>
+    </svg>
+    <div class="title">
+      <h1>Pahunch</h1>
+      <p class="ne" lang="ne">पहुँच · अस्पतालसम्मको दूरी</p>
+    </div>
+  </header>
+
   <div id="panel-body">
-    <header>
-      <h1>Pahunch <span class="ne">पहुँच</span></h1>
-      <p class="lede">How many hospitals can you reach in time, by road and on foot?</p>
-    </header>
+    <p class="lede">How many hospitals can you reach in time, by road and on foot? An open map for all of Nepal.</p>
+
+    <div id="tiles" class="tiles" aria-live="polite"></div>
 
     <section class="time">
       <label for="t"><span class="step">1</span> Pick a travel time</label>
-      <div class="tval"><output id="tout">30</output> <span id="tunit">minutes</span></div>
-      <input id="t" type="range" min="0" max="10" step="1" value="3" aria-describedby="tout">
+      <div class="tval"><output id="tout">1</output> <span id="tunit">hour</span></div>
+      <input id="t" type="range" min="0" max="10" step="1" value="5" aria-describedby="tout">
       <div class="ticks" aria-hidden="true"><span>10m</span><span>30m</span><span>1h</span><span>2h</span><span>5h</span></div>
     </section>
 
@@ -33,7 +84,7 @@
 
     <section>
       <div class="label"><span class="step">3</span> Click anywhere, or <button id="locate" class="link">use my location</button></div>
-      <div id="details" class="details"><p class="muted">The list of hospitals that reach that spot appears here. Click a hospital dot to see its own service area.</p></div>
+      <div id="details" class="details"><p class="muted">The list of hospitals that reach that spot appears here.</p></div>
     </section>
 
     <details id="whatif-box" hidden open>
@@ -41,21 +92,21 @@
       <div id="whatif"></div>
     </details>
 
-    <details id="filters">
-      <summary>Which hospitals count</summary>
-      <div id="types" class="types"></div>
-    </details>
-
     <details id="districts-box">
       <summary>Districts with the least reach</summary>
       <div id="districts"></div>
     </details>
 
+    <details id="filters">
+      <summary>Which hospitals count</summary>
+      <div id="types" class="types"></div>
+    </details>
+
     <section id="progress" class="progress"></section>
 
     <footer>
-      <p class="warn"><strong>In an emergency, call 102 for an ambulance.</strong> Times are rough estimates: driving at typical Nepal road speeds, plus walking at 3 km/h from the nearest road. Landslides, monsoon, river crossings and vehicle waiting time are not included.</p>
-      <p>Hospitals and roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed with <a href="https://project-osrm.org/">OSRM</a>. Hexagons: <a href="https://h3geo.org/">H3</a>. Basemap: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community.</p>
+      <p class="warn"><strong>In an emergency, call 102 for an ambulance.</strong> Times are rough estimates: driving at typical Nepal road speeds, plus walking at 3 km/h from the nearest road. Landslides, monsoon, river crossings and waiting for a vehicle are not included.</p>
+      <p>Hospitals and roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed with <a href="https://project-osrm.org/">OSRM</a>. Hexagons: <a href="https://h3geo.org/">H3</a>. Satellite: Esri World Imagery.</p>
       <p><a href="https://github.com/Nishani53/pahunch" id="repo-link">Code and method</a> · A sister project of <a href="https://nareshkhanal.com.np/chautari-atlas/">Chautari Atlas</a></p>
     </footer>
   </div>
