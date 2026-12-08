@@ -1,0 +1,1 @@
+# OpenStreetMap ids to leave out (one per line), for example w123456 or n987654

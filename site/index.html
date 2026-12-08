@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pahunch · पहुँच: how far is the nearest hospital in Nepal?</title>
+<meta name="description" content="An open map of travel times to every hospital in Nepal. Pick a time, see each hospital's service area, where they overlap, and where no hospital is in reach.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Map of hospital drive times"></div>
+
+<aside id="panel">
+  <button id="drawer" class="drawer" aria-expanded="true" aria-controls="panel-body"><span></span>Pahunch · पहुँच</button>
+  <div id="panel-body">
+    <header>
+      <h1>Pahunch <span class="ne">पहुँच</span></h1>
+      <p class="lede">How many hospitals can you reach in time, by road and on foot?</p>
+    </header>
+
+    <section class="time">
+      <label for="t"><span class="step">1</span> Pick a travel time</label>
+      <div class="tval"><output id="tout">30</output> <span id="tunit">minutes</span></div>
+      <input id="t" type="range" min="0" max="10" step="1" value="3" aria-describedby="tout">
+      <div class="ticks" aria-hidden="true"><span>10m</span><span>30m</span><span>1h</span><span>2h</span><span>5h</span></div>
+    </section>
+
+    <section class="legend-wrap">
+      <div class="label"><span class="step">2</span> <span id="legend-title">Hospitals reachable from each spot</span></div>
+      <ul id="legend" class="legend"></ul>
+    </section>
+
+    <section>
+      <div class="label"><span class="step">3</span> Click anywhere, or <button id="locate" class="link">use my location</button></div>
+      <div id="details" class="details"><p class="muted">The list of hospitals that reach that spot appears here. Click a hospital dot to see its own service area.</p></div>
+    </section>
+
+    <details id="whatif-box" hidden open>
+      <summary>What if hospitals closed?</summary>
+      <div id="whatif"></div>
+    </details>
+
+    <details id="filters">
+      <summary>Which hospitals count</summary>
+      <div id="types" class="types"></div>
+    </details>
+
+    <details id="districts-box">
+      <summary>Districts with the least reach</summary>
+      <div id="districts"></div>
+    </details>
+
+    <section id="progress" class="progress"></section>
+
+    <footer>
+      <p class="warn"><strong>In an emergency, call 102 for an ambulance.</strong> Times are rough estimates: driving at typical Nepal road speeds, plus walking at 3 km/h from the nearest road. Landslides, monsoon, river crossings and vehicle waiting time are not included.</p>
+      <p>Hospitals and roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed with <a href="https://project-osrm.org/">OSRM</a>. Hexagons: <a href="https://h3geo.org/">H3</a>. Basemap © <a href="https://carto.com/attributions">CARTO</a>.</p>
+      <p><a href="https://github.com/Nishani53/pahunch" id="repo-link">Code and method</a> · A sister project of <a href="https://nareshkhanal.com.np/chautari-atlas/">Chautari Atlas</a></p>
+    </footer>
+  </div>
+</aside>
+
+<div id="status" class="status" role="status" hidden></div>
+
+<script src="vendor/h3-js.umd.js"></script>
+<script src="vendor/deck.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
